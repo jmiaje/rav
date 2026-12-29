@@ -147,6 +147,48 @@
   }
 }
 
+/* Scrollbars: slim and in the theme's colours instead of the browser default. */
+:root {
+  color-scheme: light;
+  --scrollbar-thumb: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+}
+.dark {
+  color-scheme: dark;
+  --scrollbar-thumb: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+::-webkit-scrollbar-thumb {
+  /* The transparent border leaves a slim pill with space around it. */
+  border: 3px solid transparent;
+  border-radius: 9999px;
+  background-color: var(--scrollbar-thumb);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-hover);
+}
+/* Firefox. Browsers with ::-webkit-scrollbar would ignore the rules above if
+   these were set as well. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
 ::view-transition-old(root) {
   animation: none;
   mix-blend-mode: normal;
