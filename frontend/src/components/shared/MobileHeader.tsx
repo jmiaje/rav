@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { ChevronLeft, Menu, Reply, MoreHorizontal, Trash2, Archive, Forward, Type, FileCode } from "lucide-react";
+import { isFolder, siblingFolder } from "@/lib/shared-folders";
 import { useUiStore } from "@/stores/useUiStore";
 import { useMobileNav } from "@/hooks/useMobileNav";
 import { useMessage, useDeleteMessage, useMoveMessage } from "@/hooks/useMessages";
@@ -95,14 +96,18 @@ function ReadingHeader() {
 
   const handleDelete = () => {
     if (!data) return;
-    deleteMessage.mutate({ folder: activeFolder, uid: data.uid });
+    if (isFolder(activeFolder, "Trash")) {
+      deleteMessage.mutate({ folder: activeFolder, uid: data.uid });
+    } else {
+      moveMessage.mutate({ fromFolder: activeFolder, toFolder: siblingFolder(activeFolder, "Trash"), uid: data.uid });
+    }
     selectMessage(null);
     setMenuOpen(false);
   };
 
   const handleArchive = () => {
     if (!data) return;
-    moveMessage.mutate({ fromFolder: activeFolder, toFolder: "Archive", uid: data.uid });
+    moveMessage.mutate({ fromFolder: activeFolder, toFolder: siblingFolder(activeFolder, "Archive"), uid: data.uid });
     selectMessage(null);
     setMenuOpen(false);
   };
@@ -121,7 +126,7 @@ function ReadingHeader() {
     setMenuOpen(false);
   };
 
-  const isTrash = activeFolder === "Trash";
+  const isTrash = isFolder(activeFolder, "Trash");
 
   return (
     <div className="md:hidden flex shrink-0 items-center gap-1 border-b border-border bg-background px-2 py-2">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useCallback, useMemo } from "react";
+import { isFolder, siblingFolder } from "@/lib/shared-folders";
 import { useUiStore } from "@/stores/useUiStore";
 import {
   useUpdateFlags,
@@ -264,11 +265,11 @@ export function useKeyboardShortcuts() {
           break;
 
         case "e":
-          if (activeFolder !== "Archive") {
+          if (!isFolder(activeFolder, "Archive")) {
             e.preventDefault();
             moveMessage.mutate({
               fromFolder: activeFolder,
-              toFolder: "Archive",
+              toFolder: siblingFolder(activeFolder, "Archive"),
               uid: selectedMessageUid,
             });
           }
@@ -277,7 +278,7 @@ export function useKeyboardShortcuts() {
         case "Delete":
         case "Backspace":
           e.preventDefault();
-          if (activeFolder === "Trash") {
+          if (isFolder(activeFolder, "Trash")) {
             deleteMessage.mutate(
               { folder: activeFolder, uid: selectedMessageUid },
             );
@@ -285,7 +286,7 @@ export function useKeyboardShortcuts() {
             moveMessage.mutate(
               {
                 fromFolder: activeFolder,
-                toFolder: "Trash",
+                toFolder: siblingFolder(activeFolder, "Trash"),
                 uid: selectedMessageUid,
               },
             );

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
+import { isFolder, siblingFolder } from "@/lib/shared-folders";
 import { useUiStore } from "@/stores/useUiStore";
 import {
   useMessage,
@@ -227,7 +228,7 @@ export function MessageActionBar() {
   const handleDelete = () => {
     if (!data) return;
     setActionFeedback("delete");
-    const isPermanent = activeFolder === "Trash";
+    const isPermanent = isFolder(activeFolder, "Trash");
     const label = isPermanent ? "Permanently deleted" : "Moved to trash";
     const uid = data.uid;
     const folder = activeFolder;
@@ -250,7 +251,7 @@ export function MessageActionBar() {
         );
       } else {
         moveMessage.mutate(
-          { fromFolder: folder, toFolder: "Trash", uid },
+          { fromFolder: folder, toFolder: siblingFolder(folder, "Trash"), uid },
           { onSettled: () => setActionFeedback(null) },
         );
       }
@@ -275,7 +276,7 @@ export function MessageActionBar() {
     setTimeout(() => {
       if (cancelled) return;
       moveMessage.mutate(
-        { fromFolder: folder, toFolder: "Archive", uid },
+        { fromFolder: folder, toFolder: siblingFolder(folder, "Archive"), uid },
         { onSettled: () => setActionFeedback(null) },
       );
     }, 5000);
@@ -366,8 +367,8 @@ export function MessageActionBar() {
       <div className="mx-0.5 h-5 w-px shrink-0 bg-border" />
 
       {/* Delete */}
-      <ActionTooltip label={activeFolder === "Trash" ? "Delete permanently" : "Move to Trash"}>
-      <Button aria-label={activeFolder === "Trash" ? "Delete permanently" : "Move to Trash"} variant="ghost" size="sm" className="shrink-0 gap-1.5" disabled={disabled} onClick={handleDelete}>
+      <ActionTooltip label={isFolder(activeFolder, "Trash") ? "Delete permanently" : "Move to Trash"}>
+      <Button aria-label={isFolder(activeFolder, "Trash") ? "Delete permanently" : "Move to Trash"} variant="ghost" size="sm" className="shrink-0 gap-1.5" disabled={disabled} onClick={handleDelete}>
         {shouldAnimate ? (
           <AnimatePresence mode="wait" initial={false}>
             <motion.span
@@ -390,13 +391,13 @@ export function MessageActionBar() {
         ) : (
           <Trash2 className="size-4" />
         )}
-        <span className="hidden xl:inline">{activeFolder === "Trash" ? "Delete permanently" : "Move to Trash"}</span>
+        <span className="hidden xl:inline">{isFolder(activeFolder, "Trash") ? "Delete permanently" : "Move to Trash"}</span>
       </Button>
       </ActionTooltip>
 
       {/* Archive */}
       <ActionTooltip label="Archive">
-      <Button aria-label="Archive" variant="ghost" size="sm" className="shrink-0 gap-1.5" disabled={disabled || activeFolder === "Archive"} onClick={handleArchive}>
+      <Button aria-label="Archive" variant="ghost" size="sm" className="shrink-0 gap-1.5" disabled={disabled || isFolder(activeFolder, "Archive")} onClick={handleArchive}>
         {shouldAnimate ? (
           <AnimatePresence mode="wait" initial={false}>
             <motion.span

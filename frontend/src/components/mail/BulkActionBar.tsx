@@ -1,6 +1,5 @@
 "use client";
 
-import { formatFolderName } from "./FolderTree";
 import { useState, useRef, useCallback, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -15,6 +14,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isFolder, siblingFolder } from "@/lib/shared-folders";
 import { useUiStore } from "@/stores/useUiStore";
 import {
   useBulkUpdateFlags,
@@ -27,6 +27,7 @@ import { useTags, useBulkAddTag } from "@/hooks/useTags";
 import { createFadeSlideVariants } from "@/lib/motion/variants";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { ActionTooltip, ActionTooltipProvider } from "./ActionTooltip";
+import { formatFolderName } from "./FolderTree";
 import type { BulkMessageOpResponse } from "@/types/generated/BulkMessageOpResponse";
 
 export function BulkActionBar() {
@@ -119,10 +120,17 @@ export function BulkActionBar() {
     if (selectedMessageUid !== null && selectedUids.includes(selectedMessageUid)) {
       selectMessage(null);
     }
+    // Only messages that are already in Trash are deleted for good.
     runBulkAction(() =>
-      bulkDeleteMessages.mutateAsync({ folder: activeFolder, uids: selectedUids }),
+      isFolder(activeFolder, "Trash")
+        ? bulkDeleteMessages.mutateAsync({ folder: activeFolder, uids: selectedUids })
+        : bulkMoveMessages.mutateAsync({
+            fromFolder: activeFolder,
+            toFolder: siblingFolder(activeFolder, "Trash"),
+            uids: selectedUids,
+          }),
     );
-  }, [runBulkAction, bulkDeleteMessages, activeFolder, selectedUids, selectedMessageUid, selectMessage]);
+  }, [runBulkAction, bulkDeleteMessages, bulkMoveMessages, activeFolder, selectedUids, selectedMessageUid, selectMessage]);
 
   const handleMoveTo = useCallback(
     (targetFolder: string) => {
