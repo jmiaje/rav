@@ -15,6 +15,8 @@ import {
   X,
   ChevronRight,
   Settings,
+  Users,
+  Mailbox,
 } from "lucide-react";
 import { useIsFetching } from "@tanstack/react-query";
 import { useFolders, useRenameFolder } from "@/hooks/useFolders";
@@ -29,6 +31,7 @@ import { AccountSwitcher } from "@/components/accounts/AccountSwitcher";
 import { cn } from "@/lib/utils";
 import { TagSection } from "@/components/mail/TagSection";
 import { OutboxFolderRow } from "@/components/shared/OutboxFolderRow";
+import { parseSharedFolder, SHARED_ROOT } from "@/lib/shared-folders";
 import type { Folder as FolderType } from "@/types/folder";
 
 // ---------------------------------------------------------------------------
@@ -37,6 +40,9 @@ import type { Folder as FolderType } from "@/types/folder";
 
 /** Map raw IMAP folder names to user-friendly display names. */
 export function formatFolderName(name: string): string {
+  // Folders in someone else's mailbox: say whose they are.
+  const shared = parseSharedFolder(name);
+  if (shared) return `${shared.mailbox} / ${formatFolderName(shared.path)}`;
   const lower = name.toLowerCase();
   if (lower === "inbox") return "Inbox";
   if (lower === "drafts" || lower === "[gmail]/drafts") return "Drafts";
@@ -50,7 +56,7 @@ export function formatFolderName(name: string): string {
 
 /** Returns true when the folder name refers to the Drafts mailbox. */
 export function isDraftsFolder(name: string): boolean {
-  const lower = name.toLowerCase();
+  const lower = (parseSharedFolder(name)?.path ?? name).toLowerCase();
   return lower === "drafts" || lower === "[gmail]/drafts";
 }
 
@@ -61,6 +67,9 @@ export function isDraftsFolder(name: string): boolean {
 /** Sort priority for well-known folders — lower value sorts higher. */
 function folderSortOrder(folder: FolderType, displayName: string): number {
   if (folder.name.toLowerCase() === "inbox") return 0;
+  // Shared mailboxes always come after the user's own folders.
+  if (folder.name === SHARED_ROOT) return 7;
+  if (parseSharedFolder(folder.name) && displayName.toLowerCase() === "inbox") return 0;
   // Use IMAP special-use attributes first — more reliable than name matching.
   const attrs = folder.attributes.map((a) => a.toLowerCase());
   if (attrs.includes("\\drafts")) return 1;
@@ -93,17 +102,56 @@ type TreeNode = {
 };
 
 /**
+ * Dovecot lists "Shared/user@example.com/INBOX" but not its parents "Shared"
+ * and "Shared/user@example.com". Add those as \\Noselect containers, so each
+ * shared mailbox gets its own group instead of its folders being mixed in
+ * with the user's own.
+ */
+function withSharedParents(folders: FolderType[], delimiter: string): FolderType[] {
+  const names = new Set(folders.map((f) => f.name));
+  const added: FolderType[] = [];
+  for (const folder of folders) {
+    const shared = parseSharedFolder(folder.name);
+    if (!shared) continue;
+    for (const name of [SHARED_ROOT, SHARED_ROOT + delimiter + shared.mailbox]) {
+      if (names.has(name)) continue;
+      names.add(name);
+      added.push({
+        ...folder,
+        name,
+        attributes: ["\\Noselect"],
+        total_count: 0,
+        unread_count: 0,
+        recent_messages: [],
+      });
+    }
+  }
+  return added.length > 0 ? [...folders, ...added] : folders;
+}
+
+/** A mailbox shared by another user (e.g. "Shared/user@example.com"). */
+function isSharedMailboxNode(name: string): boolean {
+  return name.startsWith(`${SHARED_ROOT}/`) && !parseSharedFolder(name);
+}
+
+/** Unread messages in all folders below a node. */
+function unreadBelow(node: TreeNode): number {
+  return node.children.reduce((sum, c) => sum + c.folder.unread_count + unreadBelow(c), 0);
+}
+
+/**
  * Converts a flat Folder[] (as returned by GET /api/folders) into a sorted tree.
  *
  * The tree respects the IMAP delimiter character (usually "/") stored on each
  * folder.  Folders without a matching parent in the list are treated as roots —
  * this handles edge cases where Dovecot doesn't emit a \Noselect ancestor.
  */
-function buildFolderTree(folders: FolderType[]): TreeNode[] {
-  if (folders.length === 0) return [];
+export function buildFolderTree(input: FolderType[]): TreeNode[] {
+  if (input.length === 0) return [];
 
   // Use the first non-null delimiter found; fall back to "/".
-  const delimiter = folders.find((f) => f.delimiter)?.delimiter ?? "/";
+  const delimiter = input.find((f) => f.delimiter)?.delimiter ?? "/";
+  const folders = withSharedParents(input, delimiter);
 
   // Build a node for every folder.
   const nodeMap = new Map<string, TreeNode>();
@@ -158,7 +206,9 @@ function buildFolderTree(folders: FolderType[]): TreeNode[] {
 // ---------------------------------------------------------------------------
 
 function getFolderIcon(name: string) {
-  const lower = name.toLowerCase();
+  if (name === SHARED_ROOT) return <Users className="size-4 shrink-0" />;
+  if (isSharedMailboxNode(name)) return <Mailbox className="size-4 shrink-0" />;
+  const lower = (parseSharedFolder(name)?.path ?? name).toLowerCase();
   if (lower === "inbox") return <Inbox className="size-4 shrink-0" />;
   if (lower === "sent" || lower.includes("sent")) return <Send className="size-4 shrink-0" />;
   if (lower === "drafts" || lower.includes("draft")) return <FileText className="size-4 shrink-0" />;
@@ -294,6 +344,7 @@ function FolderItem({
   displayName,
   depth,
   hasChildren,
+  hiddenUnread,
   isCollapsed,
   onToggleCollapse,
   isRenaming,
@@ -306,6 +357,8 @@ function FolderItem({
   /** 0-based nesting depth — controls left indentation. */
   depth: number;
   hasChildren: boolean;
+  /** Unread messages in subfolders of a collapsed container. */
+  hiddenUnread: number;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   isRenaming: boolean;
@@ -378,7 +431,11 @@ function FolderItem({
   );
 
   const isDrafts = isDraftsFolder(folder.name);
-  const badgeCount = isDrafts ? folder.total_count : folder.unread_count;
+  const badgeCount = isNoSelect
+    ? hiddenUnread
+    : isDrafts
+      ? folder.total_count
+      : folder.unread_count;
 
   // ----- Rename state -----
   if (isRenaming) {
@@ -439,6 +496,7 @@ function FolderItem({
         type="button"
         onClick={() => {
           if (!isNoSelect) setActiveFolder(folder.name);
+          else if (hasChildren) onToggleCollapse();
         }}
         aria-current={isActive ? "page" : undefined}
         className={cn(
@@ -446,7 +504,7 @@ function FolderItem({
           isDragOver || isActive
             ? "font-semibold text-primary"
             : isNoSelect
-              ? "cursor-default text-muted-foreground"
+              ? cn("text-muted-foreground", !hasChildren && "cursor-default")
               : "font-medium text-sidebar-foreground",
         )}
       >
@@ -458,9 +516,14 @@ function FolderItem({
            * not recognised (function returns it unchanged), fall back to the last
            * path segment so custom subfolders show "Work" not "Projects/Work".
            */}
-          {(() => { const pretty = formatFolderName(folder.name); return pretty !== folder.name ? pretty : displayName; })()}
+          {(() => {
+            if (folder.name === SHARED_ROOT) return "Shared mailboxes";
+            // The mailbox is already named by the parent row.
+            if (parseSharedFolder(folder.name)) return formatFolderName(displayName);
+            const pretty = formatFolderName(folder.name); return pretty !== folder.name ? pretty : displayName;
+          })()}
         </span>
-        {!isNoSelect && badgeCount > 0 ? (
+        {badgeCount > 0 ? (
           <span
             className={cn(
               "min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-xs font-semibold",
@@ -519,7 +582,10 @@ function FolderTreeNodeItem({
   collapsed: Set<string>;
   onToggle: (name: string) => void;
 }) {
-  const isCollapsed = collapsed.has(node.folder.name);
+  // Shared mailboxes start collapsed; there can be many of them. `collapsed`
+  // then records the ones the user has opened.
+  const isCollapsed =
+    collapsed.has(node.folder.name) !== isSharedMailboxNode(node.folder.name);
   const hasChildren = node.children.length > 0;
 
   return (
@@ -529,6 +595,7 @@ function FolderTreeNodeItem({
         displayName={node.displayName}
         depth={node.depth}
         hasChildren={hasChildren}
+        hiddenUnread={isCollapsed ? unreadBelow(node) : 0}
         isCollapsed={isCollapsed}
         onToggleCollapse={() => onToggle(node.folder.name)}
         isRenaming={renamingFolder === node.folder.name}
@@ -617,7 +684,8 @@ export function FolderTree() {
   const setViewMode = useUiStore((s) => s.setViewMode);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
-  // Set of folder names that are currently collapsed.  Empty = all expanded.
+  // Folders toggled away from their default state (expanded, except shared
+  // mailboxes, which start collapsed).
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   const toggleCollapsed = useCallback((name: string) => {

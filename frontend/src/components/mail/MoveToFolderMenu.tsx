@@ -64,7 +64,7 @@ export function MoveToFolderMenu({
             initial="initial"
             animate="animate"
             exit="exit"
-            className="absolute left-0 top-full z-50 mt-1 min-w-[180px] rounded-md border border-border bg-popover py-1 shadow-md"
+            className="absolute left-0 top-full z-50 mt-1 max-h-80 min-w-[180px] overflow-y-auto rounded-md border border-border bg-popover py-1 shadow-md"
           >
             {folders.length === 0 ? (
               <div className="px-3 py-2 text-sm text-muted-foreground">

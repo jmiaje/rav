@@ -5,6 +5,7 @@ import { AnimatePresence } from "framer-motion";
 import { MailOpen, Pencil, Trash2 } from "lucide-react";
 import { useDeleteFolder, useMarkAllRead } from "@/hooks/useFolders";
 import { useLongPress } from "@/hooks/useLongPress";
+import { parseSharedFolder } from "@/lib/shared-folders";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
@@ -21,7 +22,7 @@ const SYSTEM_FOLDERS = new Set([
 ]);
 
 export function isSystemFolder(name: string): boolean {
-  return SYSTEM_FOLDERS.has(name);
+  return SYSTEM_FOLDERS.has(parseSharedFolder(name)?.path ?? name);
 }
 
 interface FolderContextMenuProps {

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatFolderName } from "./FolderTree";
 import { useState, useRef, useCallback, useMemo } from "react";
 import { AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -252,7 +253,7 @@ export function BulkActionBar() {
             initial="initial"
             animate="animate"
             exit="exit"
-            className="absolute left-0 top-full z-50 mt-1 min-w-[160px] rounded-md border border-border bg-popover py-1 shadow-md"
+            className="absolute left-0 top-full z-50 mt-1 max-h-80 min-w-[160px] overflow-y-auto rounded-md border border-border bg-popover py-1 shadow-md"
           >
             {folders
               .filter((f) => f.name !== activeFolder)
@@ -263,7 +264,7 @@ export function BulkActionBar() {
                   onClick={() => handleMoveTo(f.name)}
                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent active:bg-accent/70"
                 >
-                  {f.name}
+                  {formatFolderName(f.name)}
                 </button>
               ))}
             {folders.filter((f) => f.name !== activeFolder).length === 0 && (

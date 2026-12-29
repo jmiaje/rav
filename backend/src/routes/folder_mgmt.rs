@@ -43,11 +43,22 @@ struct MessageResponse {
 /// Folder names that must not be renamed or deleted.
 const SYSTEM_FOLDERS: &[&str] = &["INBOX", "Sent", "Drafts", "Trash", "Junk", "Spam"];
 
-/// Returns `true` if the folder is a system folder (case-insensitive).
+/// Path of a folder within the mailbox it belongs to. Mailboxes shared by other
+/// users appear as `Shared/<address>/<path>` (mailcow's Dovecot namespace).
+fn path_in_mailbox(name: &str) -> &str {
+    name.strip_prefix("Shared/")
+        .and_then(|rest| rest.split_once('/'))
+        .filter(|(mailbox, path)| mailbox.contains('@') && !path.is_empty())
+        .map_or(name, |(_, path)| path)
+}
+
+/// Returns `true` if the folder is a system folder (case-insensitive), in the
+/// user's own mailbox or in one shared with them.
 fn is_system_folder(name: &str) -> bool {
+    let path = path_in_mailbox(name);
     SYSTEM_FOLDERS
         .iter()
-        .any(|s| s.eq_ignore_ascii_case(name))
+        .any(|s| s.eq_ignore_ascii_case(path))
 }
 
 /// Validates a folder name. Returns `Ok(())` if valid, or an `AppError::BadRequest`.
@@ -238,6 +249,15 @@ mod tests {
         assert!(is_system_folder("Spam"));
         assert!(!is_system_folder("Archive"));
         assert!(!is_system_folder("MyFolder"));
+    }
+
+    #[test]
+    fn test_is_system_folder_in_shared_mailbox() {
+        assert!(is_system_folder("Shared/sales@example.com/INBOX"));
+        assert!(is_system_folder("Shared/sales@example.com/Trash"));
+        assert!(!is_system_folder("Shared/sales@example.com/Projects"));
+        assert!(!is_system_folder("Shared/sales@example.com/Projects/Sent"));
+        assert!(!is_system_folder("Projects/Sent"));
     }
 
     #[test]
