@@ -500,7 +500,7 @@ function FolderItem({
         }}
         aria-current={isActive ? "page" : undefined}
         className={cn(
-          "flex flex-1 items-center gap-2 py-2 pr-3 text-sm",
+          "flex min-w-0 flex-1 items-center gap-2 py-2 pr-3 text-sm",
           isDragOver || isActive
             ? "font-semibold text-primary"
             : isNoSelect
@@ -509,7 +509,10 @@ function FolderItem({
         )}
       >
         {getFolderIcon(folder.name)}
-        <span className="flex-1 truncate text-left">
+        <span
+          className="flex-1 truncate text-left"
+          title={isSharedMailboxNode(folder.name) ? displayName : undefined}
+        >
           {/*
            * Use formatFolderName on the full IMAP name first — this handles nested
            * system folders like [Gmail]/All Mail → "Archive". If the full name was
@@ -714,7 +717,7 @@ export function FolderTree() {
       </div>
 
       {/* Folder list */}
-      <nav className="flex-1 overflow-y-auto">
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden">
         {isLoading && <SkeletonList />}
 
         {isError && (
